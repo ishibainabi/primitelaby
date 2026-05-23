@@ -1,0 +1,28 @@
+# Maven
+target/
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+release.properties
+
+# IDE
+.idea/
+*.iml
+.vscode/
+*.swp
+*.swo
+*~
+
+# Secrets and keystores (never commit)
+.env
+*.jks
+*.p12
+src/main/resources/keystore.p12
+signing.jks
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
