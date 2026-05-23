@@ -1,0 +1,470 @@
+{
+  "info": {
+    "_postman_id": "b8e4f2a1-6c3d-4e9f-a1b2-3c4d5e6f7890",
+    "name": "Antivirus Lab — Signatures",
+    "description": "Полная проверка API сигнатур (/signatures).\n\n**Как использовать:**\n1. File → Import → выберите этот файл\n2. Settings → SSL certificate verification → OFF\n3. Запустите сервер: `mvn spring-boot:run`\n4. Выполните папки **0. Auth**, затем **1. Signatures** сверху вниз (или Run collection)\n\nПеременные коллекции заполняются автоматически скриптами Tests.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "https://localhost:8085" },
+    { "key": "adminEmail", "value": "admin@example.com" },
+    { "key": "adminPassword", "value": "Test123!" },
+    { "key": "userEmail", "value": "user@example.com" },
+    { "key": "userPassword", "value": "Test123!" },
+    { "key": "adminToken", "value": "" },
+    { "key": "userToken", "value": "" },
+    { "key": "signatureId", "value": "" },
+    { "key": "signatureAfterCreate", "value": "" },
+    { "key": "since", "value": "2020-01-01T00:00:00Z" }
+  ],
+  "item": [
+    {
+      "name": "0. Auth",
+      "item": [
+        {
+          "name": "Register ADMIN",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Admin\",\n  \"username\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\",\n  \"role\": \"ROLE_ADMIN\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/register"
+          },
+          "response": []
+        },
+        {
+          "name": "Register USER",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"User\",\n  \"username\": \"{{userEmail}}\",\n  \"password\": \"{{userPassword}}\",\n  \"role\": \"ROLE_USER\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/register"
+          },
+          "response": []
+        },
+        {
+          "name": "Login ADMIN",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.collectionVariables.set('adminToken', json.accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          },
+          "response": []
+        },
+        {
+          "name": "Login USER",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.collectionVariables.set('userToken', json.accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{userEmail}}\",\n  \"password\": \"{{userPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "1. Signatures",
+      "item": [
+        {
+          "name": "6.4 Create signature (ADMIN)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "const s = pm.response.json();",
+                  "pm.test('status ACTUAL', () => pm.expect(s.status).to.eql('ACTUAL'));",
+                  "pm.collectionVariables.set('signatureId', s.id);",
+                  "pm.collectionVariables.set('signatureAfterCreate', s.digitalSignatureBase64);",
+                  "if (s.updatedAt) pm.collectionVariables.set('since', s.updatedAt);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"threatName\": \"Test.Worm.Postman\",\n  \"firstBytesHex\": \"4D5A9000\",\n  \"remainderHashHex\": \"a1b2c3d4e5f6\",\n  \"remainderLength\": 1024,\n  \"fileType\": \"exe\",\n  \"offsetStart\": 0,\n  \"offsetEnd\": 100\n}"
+            },
+            "url": "{{baseUrl}}/signatures"
+          },
+          "response": []
+        },
+        {
+          "name": "6.1 Get full database (USER)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const list = pm.response.json();",
+                  "pm.test('no DELETED', () => list.forEach(r => pm.expect(r.status).to.not.eql('DELETED')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{userToken}}", "type": "string" }]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/signatures"
+          },
+          "response": []
+        },
+        {
+          "name": "6.6 Update signature (ADMIN)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const s = pm.response.json();",
+                  "pm.test('signature changed', () => {",
+                  "  pm.expect(s.digitalSignatureBase64).to.not.eql(pm.collectionVariables.get('signatureAfterCreate'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }]
+            },
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"threatName\": \"Test.Worm.Postman.v2\",\n  \"firstBytesHex\": \"4D5A9000\",\n  \"remainderHashHex\": \"ffeeddccbbaa\",\n  \"remainderLength\": 2048,\n  \"fileType\": \"dll\",\n  \"offsetStart\": 10,\n  \"offsetEnd\": 200\n}"
+            },
+            "url": "{{baseUrl}}/signatures/{{signatureId}}"
+          },
+          "response": []
+        },
+        {
+          "name": "6.7 Get history (ADMIN)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('history not empty', () => pm.expect(pm.response.json().length).to.be.at.least(1));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/signatures/{{signatureId}}/history"
+          },
+          "response": []
+        },
+        {
+          "name": "6.8 Get audit (ADMIN)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('audit >= 2', () => pm.expect(pm.response.json().length).to.be.at.least(2));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/signatures/{{signatureId}}/audit"
+          },
+          "response": []
+        },
+        {
+          "name": "6.3 Get by IDs (USER)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('found', () => pm.expect(pm.response.json()[0].id).to.eql(pm.collectionVariables.get('signatureId')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{userToken}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ids\": [\"{{signatureId}}\"]\n}"
+            },
+            "url": "{{baseUrl}}/signatures/list"
+          },
+          "response": []
+        },
+        {
+          "name": "Get integrity (ADMIN)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('valid signature', () => pm.expect(pm.response.json().valid).to.be.true);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/signatures/{{signatureId}}/integrity"
+          },
+          "response": []
+        },
+        {
+          "name": "6.5 Delete logical (ADMIN)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204 No Content', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }]
+            },
+            "method": "DELETE",
+            "url": "{{baseUrl}}/signatures/{{signatureId}}"
+          },
+          "response": []
+        },
+        {
+          "name": "6.1 Get full database after delete (USER)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const list = pm.response.json();",
+                  "const id = pm.collectionVariables.get('signatureId');",
+                  "pm.test('deleted id absent', () => pm.expect(list.some(r => r.id === id)).to.be.false);",
+                  "pm.test('no DELETED', () => list.forEach(r => pm.expect(r.status).to.not.eql('DELETED')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{userToken}}", "type": "string" }]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/signatures"
+          },
+          "response": []
+        },
+        {
+          "name": "6.2 Get increment (USER)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const id = pm.collectionVariables.get('signatureId');",
+                  "const row = pm.response.json().find(r => r.id === id);",
+                  "pm.test('DELETED in increment', () => {",
+                  "  pm.expect(row).to.be.an('object');",
+                  "  pm.expect(row.status).to.eql('DELETED');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{userToken}}", "type": "string" }]
+            },
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/signatures/increment?since={{since}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["signatures", "increment"],
+              "query": [{ "key": "since", "value": "{{since}}" }]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "6.7 Get history after delete (ADMIN)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('history >= 2', () => pm.expect(pm.response.json().length).to.be.at.least(2));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/signatures/{{signatureId}}/history"
+          },
+          "response": []
+        },
+        {
+          "name": "6.8 Get audit after delete (ADMIN)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('audit >= 3', () => pm.expect(pm.response.json().length).to.be.at.least(3));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }]
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/signatures/{{signatureId}}/audit"
+          },
+          "response": []
+        },
+        {
+          "name": "USER cannot create (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 Forbidden', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{userToken}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"threatName\": \"Forbidden\",\n  \"firstBytesHex\": \"4D5A9000\",\n  \"remainderHashHex\": \"aa\",\n  \"remainderLength\": 1,\n  \"fileType\": \"exe\",\n  \"offsetStart\": 0,\n  \"offsetEnd\": 1\n}"
+            },
+            "url": "{{baseUrl}}/signatures"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "2. ECDP (optional)",
+      "item": [
+        {
+          "name": "Get public certificate",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/signature/public-certificate"
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

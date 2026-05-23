@@ -1,0 +1,425 @@
+{
+  "info": {
+    "name": "Signatures — verification checklist",
+    "description": "Пошаговая проверка всех 8 операций с сигнатурами.\n\n1. Импортируйте environment `postman/environments/local.postman_environment.json`\n2. Выполните папку **0. Auth** (register → login admin → login user)\n3. Выполните папку **1. Signatures** по порядку\n4. В Postman Settings отключите SSL verification для localhost (или используйте сертификат)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "0. Auth",
+      "item": [
+        {
+          "name": "Register ADMIN",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('register admin', () => pm.expect(pm.response.code).to.be.oneOf([200, 400]));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Admin\",\n  \"username\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\",\n  \"role\": \"ROLE_ADMIN\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/register"
+          }
+        },
+        {
+          "name": "Register USER",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"User\",\n  \"username\": \"{{userEmail}}\",\n  \"password\": \"{{userPassword}}\",\n  \"role\": \"ROLE_USER\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/register"
+          }
+        },
+        {
+          "name": "Login ADMIN → save adminToken",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('login admin', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.environment.set('adminToken', json.accessToken);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Login USER → save userToken",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('login user', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.environment.set('userToken', json.accessToken);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{userEmail}}\",\n  \"password\": \"{{userPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        }
+      ]
+    },
+    {
+      "name": "1. Signatures (run in order)",
+      "item": [
+        {
+          "name": "6.4 POST Create signature (ADMIN)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "const s = pm.response.json();",
+                  "pm.test('status ACTUAL', () => pm.expect(s.status).to.eql('ACTUAL'));",
+                  "pm.test('has signature', () => pm.expect(s.digitalSignatureBase64).to.be.a('string').and.not.empty);",
+                  "pm.environment.set('signatureId', s.id);",
+                  "pm.environment.set('signatureAfterCreate', s.digitalSignatureBase64);",
+                  "pm.environment.set('since', s.updatedAt);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{adminToken}}", "type": "string"}]},
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"threatName\": \"Test.Worm.Postman\",\n  \"firstBytesHex\": \"4D5A9000\",\n  \"remainderHashHex\": \"a1b2c3d4e5f6\",\n  \"remainderLength\": 1024,\n  \"fileType\": \"exe\",\n  \"offsetStart\": 0,\n  \"offsetEnd\": 100\n}"
+            },
+            "url": "{{baseUrl}}/signatures"
+          }
+        },
+        {
+          "name": "6.1 GET Full database (USER) — no DELETED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const list = pm.response.json();",
+                  "pm.test('array', () => pm.expect(list).to.be.an('array'));",
+                  "pm.test('no DELETED', () => {",
+                  "  list.forEach(r => pm.expect(r.status).to.not.eql('DELETED'));",
+                  "});",
+                  "pm.test('contains our id', () => {",
+                  "  pm.expect(list.some(r => r.id === pm.environment.get('signatureId'))).to.be.true;",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{userToken}}", "type": "string"}]},
+            "method": "GET",
+            "url": "{{baseUrl}}/signatures"
+          }
+        },
+        {
+          "name": "6.6 PUT Update signature (ADMIN)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const s = pm.response.json();",
+                  "pm.test('signature recalculated', () => {",
+                  "  pm.expect(s.digitalSignatureBase64).to.not.eql(pm.environment.get('signatureAfterCreate'));",
+                  "});",
+                  "pm.environment.set('signatureAfterUpdate', s.digitalSignatureBase64);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{adminToken}}", "type": "string"}]},
+            "method": "PUT",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"threatName\": \"Test.Worm.Postman.v2\",\n  \"firstBytesHex\": \"4D5A9000\",\n  \"remainderHashHex\": \"ffeeddccbbaa\",\n  \"remainderLength\": 2048,\n  \"fileType\": \"dll\",\n  \"offsetStart\": 10,\n  \"offsetEnd\": 200\n}"
+            },
+            "url": "{{baseUrl}}/signatures/{{signatureId}}"
+          }
+        },
+        {
+          "name": "6.7 GET History by signatureId (ADMIN)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const h = pm.response.json();",
+                  "pm.test('history not empty after update', () => pm.expect(h.length).to.be.at.least(1));",
+                  "pm.test('old threat name in history', () => pm.expect(h[0].threatName).to.eql('Test.Worm.Postman'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{adminToken}}", "type": "string"}]},
+            "method": "GET",
+            "url": "{{baseUrl}}/signatures/{{signatureId}}/history"
+          }
+        },
+        {
+          "name": "6.8 GET Audit by signatureId (ADMIN)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const a = pm.response.json();",
+                  "pm.test('audit has create+update', () => pm.expect(a.length).to.be.at.least(2));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{adminToken}}", "type": "string"}]},
+            "method": "GET",
+            "url": "{{baseUrl}}/signatures/{{signatureId}}/audit"
+          }
+        },
+        {
+          "name": "6.3 POST List by UUIDs (USER)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const list = pm.response.json();",
+                  "pm.test('found by id', () => pm.expect(list[0].id).to.eql(pm.environment.get('signatureId')));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{userToken}}", "type": "string"}]},
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ids\": [\"{{signatureId}}\"]\n}"
+            },
+            "url": "{{baseUrl}}/signatures/list"
+          }
+        },
+        {
+          "name": "GET Integrity check (ADMIN)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('integrity valid', () => {",
+                  "  pm.expect(pm.response.json().valid).to.be.true;",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{adminToken}}", "type": "string"}]},
+            "method": "GET",
+            "url": "{{baseUrl}}/signatures/{{signatureId}}/integrity"
+          }
+        },
+        {
+          "name": "6.5 DELETE Logical delete (ADMIN)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('204 No Content', () => pm.response.to.have.status(204));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{adminToken}}", "type": "string"}]},
+            "method": "DELETE",
+            "url": "{{baseUrl}}/signatures/{{signatureId}}"
+          }
+        },
+        {
+          "name": "6.1 GET Full database — id absent, no DELETED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const list = pm.response.json();",
+                  "pm.test('deleted id not in full export', () => {",
+                  "  pm.expect(list.some(r => r.id === pm.environment.get('signatureId'))).to.be.false;",
+                  "});",
+                  "pm.test('no DELETED status', () => {",
+                  "  list.forEach(r => pm.expect(r.status).to.not.eql('DELETED'));",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{userToken}}", "type": "string"}]},
+            "method": "GET",
+            "url": "{{baseUrl}}/signatures"
+          }
+        },
+        {
+          "name": "6.2 GET Increment since (USER) — includes DELETED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const list = pm.response.json();",
+                  "const id = pm.environment.get('signatureId');",
+                  "const since = pm.environment.get('since');",
+                  "const row = list.find(r => r.id === id);",
+                  "pm.test('deleted record in increment', () => {",
+                  "  pm.expect(row).to.be.an('object');",
+                  "  pm.expect(row.status).to.eql('DELETED');",
+                  "});",
+                  "pm.test('updatedAt > since', () => {",
+                  "  pm.expect(Date.parse(row.updatedAt)).to.be.above(Date.parse(since));",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{userToken}}", "type": "string"}]},
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/signatures/increment?since={{since}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["signatures", "increment"],
+              "query": [{"key": "since", "value": "{{since}}"}]
+            }
+          }
+        },
+        {
+          "name": "6.7 GET History after delete (ADMIN)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('history has update+delete snapshots', () => {",
+                  "  pm.expect(pm.response.json().length).to.be.at.least(2);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{adminToken}}", "type": "string"}]},
+            "method": "GET",
+            "url": "{{baseUrl}}/signatures/{{signatureId}}/history"
+          }
+        },
+        {
+          "name": "6.8 GET Audit after delete (ADMIN)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('audit has create+update+delete', () => {",
+                  "  pm.expect(pm.response.json().length).to.be.at.least(3);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{adminToken}}", "type": "string"}]},
+            "method": "GET",
+            "url": "{{baseUrl}}/signatures/{{signatureId}}/audit"
+          }
+        },
+        {
+          "name": "USER cannot POST create (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('403 Forbidden', () => pm.response.to.have.status(403));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{userToken}}", "type": "string"}]},
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"threatName\": \"X\",\n  \"firstBytesHex\": \"4D5A9000\",\n  \"remainderHashHex\": \"aa\",\n  \"remainderLength\": 1,\n  \"fileType\": \"exe\",\n  \"offsetStart\": 0,\n  \"offsetEnd\": 1\n}"
+            },
+            "url": "{{baseUrl}}/signatures"
+          }
+        }
+      ]
+    }
+  ]
+}

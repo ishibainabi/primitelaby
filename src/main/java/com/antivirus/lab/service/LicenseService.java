@@ -46,7 +46,7 @@ public class LicenseService {
         this.deviceLicenseRepository = deviceLicenseRepository;
         this.licenseHistoryRepository = licenseHistoryRepository;
         this.userRepository = userRepository;
-        this.signingService = signingService;
+        this.signingService = signingService; //Модуль внедряется через конструктор Spring:
     }
 
     @Transactional
@@ -203,7 +203,7 @@ public class LicenseService {
         }
 
         Device device = resolveDevice(deviceId, userId);
-        License license = resolveLicenseForTicket(device, licenseCode);
+        License license = resolveLicenseForTicket(device, licenseCode); //проверка: лицензия активирована на устройстве
 
         if (!deviceLicenseRepository.existsByLicenseAndDevice(license, device)) {
             if (!isUserAllowedForLicense(license, device.getUser().getId())) {
@@ -226,7 +226,7 @@ public class LicenseService {
 
         TicketResponse response = new TicketResponse(); //Реализовано для выдачи тикета Подключение модуля ЭЦП к лицензии
         response.setTicket(ticket);
-        response.setSignature(signingService.sign(ticket));
+        response.setSignature(signingService.sign(ticket));  // ЭЦП
         response.setSignatureAlgorithm(signingService.getAlgorithm());
 
         recordHistory(license, resolveActor(auth), LicenseHistoryStatus.TICKET_ISSUED,

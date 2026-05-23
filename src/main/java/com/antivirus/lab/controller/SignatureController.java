@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.security.cert.Certificate;
 import java.util.Base64;
-//API публичного ключа GET /signature/public-certificate
+//API публичного ключа GET /signature/public-certificate http api Принимает запросы, отдаёт JSON
 @RestController
 @RequestMapping("/signature")
 public class SignatureController {
