@@ -476,7 +476,7 @@
             "method": "POST",
             "header": [],
             "url": {
-              "raw": "https://localhost:8085/licenses/ticket?deviceId=device-001",
+              "raw": "https://localhost:8085/licenses/ticket?deviceId=device-001&userId=3&licenseCode=LIC-E7369666",
               "protocol": "https",
               "host": [
                 "localhost"
@@ -490,6 +490,14 @@
                 {
                   "key": "deviceId",
                   "value": "device-001"
+                },
+                {
+                  "key": "userId",
+                  "value": "3"
+                },
+                {
+                  "key": "licenseCode",
+                  "value": "LIC-E7369666"
                 }
               ]
             }

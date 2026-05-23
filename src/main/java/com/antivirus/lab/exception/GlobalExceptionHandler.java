@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Map;
 
@@ -19,11 +20,20 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<?> handleDataIntegrity(DataIntegrityViolationException ex) {
+        String cause = ex.getMostSpecificCause().getMessage();
         String message = "Ошибка целостности данных";
-        if (ex.getMostSpecificCause().getMessage().contains("users_username_key")) {
+        if (cause.contains("users_username_key")) {
             message = "Пользователь с таким email уже существует";
+        } else if (cause.contains("license_history_status_check")) {
+            message = "Недопустимый статус истории лицензии. Выполните scripts/migrate-license-history-ticket-issued.sql";
         }
         return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", message));
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<Map<String, String>> handleStatus(ResponseStatusException ex) {
+        return ResponseEntity.status(ex.getStatusCode())
+                .body(Map.of("error", ex.getReason() != null ? ex.getReason() : ex.getMessage()));
     }
 
     @ExceptionHandler(Exception.class)

@@ -6,6 +6,7 @@
 
 - **Аутентификация**: JWT access + refresh, сессии в БД (`/auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout`)
 - **Авторизация**: роли `ROLE_USER`, `ROLE_ADMIN`; `/users/**` только для ADMIN
+- **Лицензии**: создание, активация, проверка, продление (`/licenses/**`, JWT)
 - **Шифрование**: HTTPS (TLS) через `keystore.p12`
 - **БД**: PostgreSQL
 - **CI**: GitHub Actions — compile, test, package, артефакт JAR
@@ -103,6 +104,29 @@ API: `https://localhost:8085` (Postman: отключить проверку SSL 
 ## Postman
 
 Коллекция: `postman/collections/antivirus.postman_collection.json`.
+
+### Лицензии (папка `licenses`)
+
+1. `POST /auth/login` — получить Bearer token.
+2. `POST /licenses/create` — `productName`: `Антивирус лаб`, `licenseType`: `ПЛАТНАЯ`, `ownerId` — id пользователя из БД.
+3. `POST /licenses/activate` — `licenseCode` из ответа create, `userId`, `deviceId`.
+4. `GET /licenses/check` — те же `licenseCode`, `userId`, `deviceId`.
+5. `POST /licenses/extend` — `licenseCode`, `additionalDays`.
+6. `POST /licenses/ticket` — `deviceId`, `userId`, `licenseCode` (опционально) → `Ticket` + ЭЦП (`signature`).
+
+Справочники `product` и `license_type` создаются при старте (`LicenseDataLoader`).
+
+Если `POST /licenses/ticket` возвращает `{"error":"Ошибка целостности данных"}` (409), в БД устарело CHECK-ограничение на `license_history.status` без значения `TICKET_ISSUED`. Выполните в pgAdmin (от `postgres` или владельца БД):
+
+```sql
+-- см. scripts/migrate-license-history-ticket-issued.sql
+```
+
+### Ticket и ЭЦП
+
+- `Ticket` — дата сервера, время жизни тикета, даты лицензии, userId, deviceId, флаг блокировки.
+- `TicketResponse` — `ticket` + `signature` (SHA256withRSA, ключ из `keystore.p12`).
+- Время жизни тикета: `ticket.lifetime-seconds` в `application.properties` (по умолчанию 86400).
 
 ## Задание 1 (лабораторная)
 
