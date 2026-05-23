@@ -18,6 +18,7 @@ release.properties
 *.jks
 *.p12
 src/main/resources/keystore.p12
+src/main/resources/signing.jks
 signing.jks
 
 # OS

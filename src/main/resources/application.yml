@@ -1,0 +1,8 @@
+# Дублирует блок signature.* (основные настройки — application.properties).
+signature:
+  key-store-path: classpath:signing.jks
+  key-store-type: JKS
+  key-store-password: ${SIGNING_KEYSTORE_PASSWORD:changeit}
+  key-alias: app-signing
+  key-password: ${SIGNING_KEY_PASSWORD:${SIGNING_KEYSTORE_PASSWORD:changeit}}
+  algorithm: SHA256withRSA

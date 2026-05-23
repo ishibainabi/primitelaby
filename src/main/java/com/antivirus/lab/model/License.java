@@ -15,8 +15,8 @@ public class License {
     @Column(nullable = false, unique = true, length = 64)
     private String code;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "owner_id", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "owner_id")
     private User owner;
 
     @ManyToOne(fetch = FetchType.LAZY)
@@ -34,7 +34,7 @@ public class License {
     @Column(name = "first_activation_date")
     private LocalDate firstActivationDate;
 
-    @Column(name = "ending_date", nullable = false)
+    @Column(name = "ending_date")
     private LocalDate endingDate;
 
     @Column(nullable = false)

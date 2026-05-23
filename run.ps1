@@ -1,4 +1,4 @@
-# Запуск сервера (работает даже если mvn spring-boot:run падает из-за кириллицы в пути)
+# Запуск сервера
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 

@@ -3,6 +3,7 @@ package com.antivirus.lab.service;
 import com.antivirus.lab.dto.*;
 import com.antivirus.lab.model.*;
 import com.antivirus.lab.repository.*;
+import com.antivirus.lab.signature.SigningService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -25,7 +26,7 @@ public class LicenseService {
     private final DeviceLicenseRepository deviceLicenseRepository;
     private final LicenseHistoryRepository licenseHistoryRepository;
     private final UserRepository userRepository;
-    private final TicketSigningService ticketSigningService;
+    private final SigningService signingService;
 
     @Value("${ticket.lifetime-seconds:86400}")
     private long ticketLifetimeSeconds;
@@ -37,7 +38,7 @@ public class LicenseService {
                           DeviceLicenseRepository deviceLicenseRepository,
                           LicenseHistoryRepository licenseHistoryRepository,
                           UserRepository userRepository,
-                          TicketSigningService ticketSigningService) {
+                          SigningService signingService) {
         this.productRepository = productRepository;
         this.licenseTypeRepository = licenseTypeRepository;
         this.licenseRepository = licenseRepository;
@@ -45,7 +46,7 @@ public class LicenseService {
         this.deviceLicenseRepository = deviceLicenseRepository;
         this.licenseHistoryRepository = licenseHistoryRepository;
         this.userRepository = userRepository;
-        this.ticketSigningService = ticketSigningService;
+        this.signingService = signingService;
     }
 
     @Transactional
@@ -61,17 +62,11 @@ public class LicenseService {
         LicenseType licenseType = licenseTypeRepository.findByNameIgnoreCase(request.getLicenseType())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "License type not found"));
 
-        User owner = userRepository.findById(request.getOwnerId())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Owner not found"));
-
         License license = new License();
         license.setCode(generateLicenseCode());
-        license.setOwner(owner);
-        license.setUser(owner);
         license.setProduct(product);
         license.setLicenseType(licenseType);
         license.setDeviceCount(request.getDeviceCount());
-        license.setEndingDate(request.getExpirationDate());
         license.setDescription(request.getDescription());
         license.setBlocked(false);
 
@@ -86,14 +81,15 @@ public class LicenseService {
 
     @Transactional
     public LicenseResponse activate(ActivateLicenseRequest request, Authentication auth) {
-        validateActivateRequest(request);
-
         License license = findLicenseByCode(request.getLicenseCode());
+        validateActivateRequest(request, license);
         assertLicenseUsable(license);
 
         User user = userRepository.findById(request.getUserId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
-        assertUserAllowedForLicense(license, user.getId());
+        if (license.getOwner() != null || license.getUser() != null) {
+            assertUserAllowedForLicense(license, user.getId());
+        }
 
         Device device = deviceRepository.findByDeviceCodeAndUserId(request.getDeviceId(), user.getId())
                 .orElseGet(() -> deviceRepository.save(new Device(request.getDeviceId(), request.getDeviceId(), user)));
@@ -113,6 +109,8 @@ public class LicenseService {
 
         if (license.getFirstActivationDate() == null) {
             license.setFirstActivationDate(LocalDate.now());
+            license.setEndingDate(request.getExpirationDate());
+            license.setOwner(user);
         }
         license.setUser(user);
         licenseRepository.save(license);
@@ -146,6 +144,9 @@ public class LicenseService {
         if (license.isBlocked()) {
             return invalid(response, "License is blocked");
         }
+        if (license.getEndingDate() == null) {
+            return invalid(response, "License is not activated");
+        }
         if (license.getEndingDate().isBefore(LocalDate.now())) {
             return invalid(response, "License has expired");
         }
@@ -178,6 +179,9 @@ public class LicenseService {
         }
 
         License license = findLicenseByCode(request.getLicenseCode());
+        if (license.getEndingDate() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "License is not activated");
+        }
         LocalDate baseDate = license.getEndingDate().isBefore(LocalDate.now())
                 ? LocalDate.now()
                 : license.getEndingDate();
@@ -220,10 +224,10 @@ public class LicenseService {
         ticket.setLicenseCode(license.getCode());
         ticket.setLicenseBlocked(license.isBlocked());
 
-        TicketResponse response = new TicketResponse();
+        TicketResponse response = new TicketResponse(); //Реализовано для выдачи тикета Подключение модуля ЭЦП к лицензии
         response.setTicket(ticket);
-        response.setSignature(ticketSigningService.sign(ticket));
-        response.setSignatureAlgorithm(ticketSigningService.getSignatureAlgorithm());
+        response.setSignature(signingService.sign(ticket));
+        response.setSignatureAlgorithm(signingService.getAlgorithm());
 
         recordHistory(license, resolveActor(auth), LicenseHistoryStatus.TICKET_ISSUED,
                 "Ticket issued for device " + deviceId);
@@ -240,7 +244,8 @@ public class LicenseService {
         License selected = null;
         for (DeviceLicense activation : activations) {
             License license = activation.getLicense();
-            if (!license.getEndingDate().isBefore(LocalDate.now())) {
+            LocalDate endingDate = license.getEndingDate();
+            if (endingDate != null && !endingDate.isBefore(LocalDate.now())) {
                 if (selected != null) {
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                             "licenseCode is required when multiple active licenses exist on device");
@@ -279,7 +284,8 @@ public class LicenseService {
         if (license.isBlocked()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "License is blocked");
         }
-        if (license.getEndingDate().isBefore(LocalDate.now())) {
+        LocalDate endingDate = license.getEndingDate();
+        if (endingDate != null && endingDate.isBefore(LocalDate.now())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "License has expired");
         }
     }
@@ -291,7 +297,7 @@ public class LicenseService {
     }
 
     private boolean isUserAllowedForLicense(License license, Long userId) {
-        return license.getOwner().getId().equals(userId)
+        return (license.getOwner() != null && license.getOwner().getId().equals(userId))
                 || (license.getUser() != null && license.getUser().getId().equals(userId));
     }
 
@@ -302,18 +308,12 @@ public class LicenseService {
         if (request.getLicenseType() == null || request.getLicenseType().isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "licenseType is required");
         }
-        if (request.getOwnerId() == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ownerId is required");
-        }
         if (request.getDeviceCount() == null || request.getDeviceCount() < 1) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "deviceCount must be at least 1");
         }
-        if (request.getExpirationDate() == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "expirationDate is required");
-        }
     }
 
-    private void validateActivateRequest(ActivateLicenseRequest request) {
+    private void validateActivateRequest(ActivateLicenseRequest request, License license) {
         if (request.getLicenseCode() == null || request.getLicenseCode().isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "licenseCode is required");
         }
@@ -322,6 +322,10 @@ public class LicenseService {
         }
         if (request.getDeviceId() == null || request.getDeviceId().isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "deviceId is required");
+        }
+        if (license.getEndingDate() == null && request.getExpirationDate() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "expirationDate is required on first activation");
         }
     }
 
@@ -354,7 +358,7 @@ public class LicenseService {
     private LicenseResponse toResponse(License license) {
         LicenseResponse response = new LicenseResponse();
         response.setLicenseCode(license.getCode());
-        response.setOwnerId(license.getOwner().getId());
+        response.setOwnerId(license.getOwner() != null ? license.getOwner().getId() : null);
         response.setUserId(license.getUser() != null ? license.getUser().getId() : null);
         response.setProductName(license.getProduct().getName());
         response.setLicenseType(license.getLicenseType().getName());
